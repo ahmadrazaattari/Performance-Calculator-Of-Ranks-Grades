@@ -1,0 +1,29 @@
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117;
+            /* Dark background for neon effect */
+            color: #e5e7eb;
+        }
+
+        /* Custom style for the subtle neon glow effect on elements */
+        .neon-glow {
+            box-shadow: 0 0 10px rgba(192, 38, 211, 0.5),
+                /* Fuchsia glow */
+                0 0 20px rgba(168, 85, 247, 0.3);
+            /* Violet secondary glow */
+            border: 1px solid rgba(192, 38, 211, 0.3);
+        }
+
+        /* Custom style for the input fields */
+        .neon-input {
+            background-color: #1e293b !important;
+            border-color: #475569 !important;
+            color: #e5e7eb !important;
+        }
+
+        .neon-input:focus {
+            border-color: #a78bfa !important;
+            box-shadow: 0 0 5px rgba(168, 85, 247, 0.5);
+        }

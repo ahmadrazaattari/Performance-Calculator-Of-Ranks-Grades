@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> Performance Calculator Of Ranks & Grades </title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font family and custom neon styles -->
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="calculator-app" class="w-full max-w-4xl bg-gray-900 shadow-2xl neon-glow rounded-xl p-6 md:p-10">
+        <h1
+            class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-400 to-violet-400 text-center mb-4 border-b border-gray-700 pb-3">
+            Performance Calculator Of Ranks & Grades
+        </h1>
+        <p class="text-center text-gray-400 mb-6">
+            Grading logic implemented using only switch operations. Data is saved in the cloud.
+        </p>
+
+        <!-- Dynamic Subject Input Container -->
+        <div id="dynamic-subject-container" class="space-y-4 mb-4">
+            <!-- Subject rows will be injected here by JavaScript -->
+        </div>
+
+        <!-- Control Buttons -->
+        <div class="flex flex-col sm:flex-row justify-center space-y-3 sm:space-y-0 sm:space-x-4 mb-8">
+            <button onclick="addSubject()" id="add-subject-btn" class="px-6 py-2 font-bold rounded-lg shadow-lg hover:shadow-fuchsia-500/50 transition duration-300
+                bg-gradient-to-r from-fuchsia-600 to-violet-600 text-white">
+                <span class="font-bold">+</span> Add Subject
+            </button>
+            <button onclick="removeSubject()" id="remove-subject-btn" class="px-6 py-2 font-bold rounded-lg shadow-lg hover:shadow-red-500/50 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed
+                bg-gradient-to-r from-red-600 to-pink-600 text-white" disabled>
+                <span class="font-bold">-</span> Remove Last Subject
+            </button>
+        </div>
+
+        <!-- Results Display Area -->
+        <div id="results" class="space-y-4 mt-8 pt-6 border-t border-gray-700">
+            <h2 class="text-2xl font-semibold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-400">
+                Summary Results</h2>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+
+                <!-- Total Marks -->
+                <div
+                    class="p-4 rounded-lg shadow-xl border border-blue-500/30 bg-gradient-to-br from-blue-900/50 to-gray-900/50">
+                    <p class="text-xs font-medium text-blue-300">Total Marks (Obtained / Total)</p>
+                    <p id="total-marks" class="text-2xl font-bold text-blue-400 mt-1">— / —</p>
+                </div>
+
+                <!-- Percentage -->
+                <div
+                    class="p-4 rounded-lg shadow-xl border border-green-500/30 bg-gradient-to-br from-green-900/50 to-gray-900/50">
+                    <p class="text-xs font-medium text-green-300">Percentage</p>
+                    <p id="percentage" class="text-2xl font-bold text-green-400 mt-1">—</p>
+                </div>
+
+                <!-- Grade -->
+                <div
+                    class="p-4 rounded-lg shadow-xl border border-yellow-500/30 bg-gradient-to-br from-yellow-900/50 to-gray-900/50">
+                    <p class="text-xs font-medium text-yellow-300">Overall Grade</p>
+                    <p id="grade" class="text-2xl font-bold text-yellow-400 mt-1">—</p>
+                </div>
+
+                <!-- Rank/Performance Descriptor -->
+                <div
+                    class="p-4 rounded-lg shadow-xl border border-red-500/30 bg-gradient-to-br from-red-900/50 to-gray-900/50">
+                    <p class="text-xs font-medium text-red-300">Performance Rank</p>
+                    <p id="rank" class="text-2xl font-bold text-red-400 mt-1">—</p>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Error Message Box -->
+        <div id="error-message" class="hidden mt-6 p-4 bg-red-900/50 border-l-4 border-red-400 text-red-300 rounded-lg"
+            role="alert">
+            <p class="font-bold">Input Error</p>
+            <p id="error-text" class="text-sm">Please ensure that Obtained Marks are less than or equal to Total Marks
+                and all inputs are valid numbers.</p>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="loading-indicator" class="mt-6 text-center text-violet-400 font-semibold">
+            <p>Connecting to Cloud...</p>
+        </div>
+
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Enable debug logs for Firestore
+        setLogLevel('Debug');
+
+        // Global variables for Firebase services
+        let app;
+        let auth;
+        let db;
+        let userId = null;
+
+        // Constants
+        let subjectIndexCounter = 0;
+        const MIN_SUBJECTS = 1;
+        const COLLECTION_PATH = 'calculator_data';
+        const DOCUMENT_ID = 'scores';
+        const loadingIndicator = document.getElementById('loading-indicator');
+
+
+        /**
+         * Determines the grade and rank based on the calculated percentage using a switch(true) pattern.
+         * The thresholds should be checked from highest to lowest.
+         * @param {number} percentage The overall percentage score.
+         * @returns {{grade: string, rank: string}} The corresponding grade and rank.
+         */
+        function getGradeAndRank(percentage) {
+            let result = { grade: 'N/A', rank: 'No Data' };
+
+            // This structure uses 'switch(true)' to check for range conditions as case values.
+            switch (true) {
+                case (percentage >= 95):
+                    result.grade = 'A++';
+                    result.rank = 'Outstanding 🎉';
+                    break;
+                case (percentage >= 90):
+                    result.grade = 'A+';
+                    result.rank = 'Exceptional Performance 🤩';
+                    break;
+                case (percentage >= 80):
+                    result.grade = 'A';
+                    result.rank = 'Superb 😍';
+                    break;
+                case (percentage >= 75):
+                    result.grade = 'B+';
+                    result.rank = 'Marvellous 🥰';
+                    break;
+                case (percentage >= 70):
+                    result.grade = 'B';
+                    result.rank = 'Strong Performance 🧐';
+                    break;
+                case (percentage >= 60):
+                    result.grade = 'C';
+                    result.rank = 'Satisfactory Performance 🤞';
+                    break;
+                case (percentage >= 50):
+                    result.grade = 'D';
+                    result.rank = 'Needs Improvement 😶';
+                    break;
+                case (percentage >= 0):
+                    result.grade = 'F';
+                    result.rank = 'Unsatisfactory Result 😭';
+                    break;
+                default:
+                    // For negative or invalid percentages
+                    result.grade = 'N/A';
+                    result.rank = 'Invalid Score ☠️';
+            }
+
+            return result;
+        }
+
+        /**
+         * Hides or displays the error message box.
+         */
+        function toggleError(show, message = "") {
+            const errorDiv = document.getElementById('error-message');
+            const errorText = document.getElementById('error-text');
+            if (show) {
+                errorText.textContent = message || "Please check your inputs. Ensure Obtained Marks are less than or equal to Total Marks and all inputs are valid, non-negative numbers.";
+                errorDiv.classList.remove('hidden');
+            } else {
+                errorDiv.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Updates the state of the "Remove Last Subject" button.
+         */
+        function updateRemoveButtonState(subjectCount) {
+            const removeButton = document.getElementById('remove-subject-btn');
+            removeButton.disabled = subjectCount <= MIN_SUBJECTS;
+        }
+
+        /**
+         * Creates and returns the HTML for a single subject input row.
+         */
+        function createSubjectRow(index, initialObtained = '', initialTotal = '100') {
+            const subjectNumber = index + 1;
+            return `
+                <div id="subject-row-${index}" class="subject-row grid grid-cols-1 md:grid-cols-4 gap-4 items-center p-3 rounded-lg border border-gray-700/50 bg-gray-800/50 transition duration-300 ease-in-out">
+                    <label for="obtained-${index}" class="md:col-span-1 text-sm font-medium text-gray-300">Subject ${subjectNumber}</label>
+                    
+                    <input type="number" 
+                           id="obtained-${index}" 
+                           placeholder="Obtained Marks" 
+                           class="obtained-marks col-span-1 p-2 rounded-lg text-sm neon-input" 
+                           min="0" 
+                           value="${initialObtained}"
+                           required 
+                           oninput="handleInputAndRecalculate()">
+                           
+                    <input type="number" 
+                           id="total-${index}" 
+                           placeholder="Total Marks" 
+                           class="total-marks col-span-1 p-2 rounded-lg text-sm neon-input" 
+                           min="1" 
+                           value="${initialTotal}" 
+                           required 
+                           oninput="handleInputAndRecalculate()">
+                           
+                    <p class="total-label md:col-span-1 text-sm text-gray-500 text-right md:text-left"> / ${initialTotal}</p>
+                </div>
+            `;
+        }
+
+        /**
+         * Handles data received from Firestore (or initial load) and updates the UI.
+         */
+        function loadDataFromFirestore(data) {
+            const container = document.getElementById('dynamic-subject-container');
+            container.innerHTML = ''; // Clear existing inputs
+            subjectIndexCounter = 0; // Reset counter
+
+            const subjects = data?.subjects || [];
+
+            if (subjects.length > 0) {
+                subjects.forEach(item => {
+                    const newRowHtml = createSubjectRow(subjectIndexCounter, item.obtained, item.total);
+                    container.insertAdjacentHTML('beforeend', newRowHtml);
+                    subjectIndexCounter++;
+                });
+            } else {
+                // Initialize with minimum subjects if data is empty or missing
+                for (let i = 0; i < MIN_SUBJECTS; i++) {
+                    const newRowHtml = createSubjectRow(subjectIndexCounter);
+                    container.insertAdjacentHTML('beforeend', newRowHtml);
+                    subjectIndexCounter++;
+                }
+            }
+
+            // After loading/initialization, update everything
+            updateRemoveButtonState(subjects.length || MIN_SUBJECTS);
+            calculateAndDisplayResults();
+        }
+
+        /**
+         * Sets up the real-time listener for the user's data.
+         */
+        function setupRealtimeListener() {
+            if (!db || !userId) {
+                console.error("Firebase not initialized or User ID not available.");
+                return;
+            }
+
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            // Private data path: /artifacts/{appId}/users/{userId}/calculator_data/scores
+            const docRef = doc(db, 'artifacts', appId, 'users', userId, COLLECTION_PATH, DOCUMENT_ID);
+
+            // Set up real-time listener
+            onSnapshot(docRef, (docSnap) => {
+                loadingIndicator.classList.add('hidden');
+                if (docSnap.exists()) {
+                    loadDataFromFirestore(docSnap.data());
+                } else {
+                    // Document doesn't exist, initialize UI with default state
+                    loadDataFromFirestore(null);
+                    // And save the default state to Firestore
+                    saveDataToFirestore();
+                }
+            }, (error) => {
+                console.error("Error setting up Firestore listener:", error);
+                loadingIndicator.classList.add('hidden');
+            });
+        }
+
+        /**
+         * Saves the current state of subjects to Firestore.
+         */
+        async function saveDataToFirestore() {
+            if (!db || !userId) {
+                console.error("Cannot save: Database not ready or User ID missing.");
+                return;
+            }
+
+            const container = document.getElementById('dynamic-subject-container');
+            const subjectRows = container.querySelectorAll('.subject-row');
+            const dataToSave = [];
+
+            subjectRows.forEach(row => {
+                const obtainedInput = row.querySelector('.obtained-marks');
+                const totalInput = row.querySelector('.total-marks');
+
+                dataToSave.push({
+                    obtained: obtainedInput.value,
+                    total: totalInput.value,
+                });
+            });
+
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const docRef = doc(db, 'artifacts', appId, 'users', userId, COLLECTION_PATH, DOCUMENT_ID);
+
+            try {
+                // Use setDoc to create/overwrite the document
+                await setDoc(docRef, {
+                    subjects: dataToSave,
+                    lastUpdated: new Date().toISOString()
+                });
+            } catch (e) {
+                console.error("Error writing document to Firestore:", e);
+            }
+        }
+
+        /**
+         * Adds a new subject input row and triggers data save.
+         */
+        function addSubject() {
+            const container = document.getElementById('dynamic-subject-container');
+            // If data is already loaded, append a new row
+            const newRowHtml = createSubjectRow(subjectIndexCounter);
+            container.insertAdjacentHTML('beforeend', newRowHtml);
+            subjectIndexCounter++;
+
+            // Recalculate and save new state
+            handleInputAndRecalculate();
+        }
+
+        /**
+         * Removes the last subject input row and triggers data save.
+         */
+        function removeSubject() {
+            const container = document.getElementById('dynamic-subject-container');
+            const subjectRows = container.querySelectorAll('.subject-row');
+
+            if (subjectRows.length > MIN_SUBJECTS) {
+                const lastRow = subjectRows[subjectRows.length - 1];
+                // Use a quick fade-out effect before removal
+                lastRow.style.opacity = '0';
+                lastRow.style.transform = 'translateX(-10px)';
+
+                setTimeout(() => {
+                    lastRow.remove();
+                    // Recalculate and save new state after removal
+                    handleInputAndRecalculate();
+                }, 300); // Wait for transition
+            }
+        }
+
+        /**
+         * Main function to perform calculation and update the UI.
+         */
+        function calculateAndDisplayResults() {
+            let totalObtainedMarks = 0;
+            let totalPossibleMarks = 0;
+            let hasError = false;
+            let firstErrorMessage = "";
+            let isEmpty = true;
+
+            const container = document.getElementById('dynamic-subject-container');
+            const subjectRows = container.querySelectorAll('.subject-row');
+
+            if (subjectRows.length === 0) {
+                // This shouldn't happen after loadDataFromFirestore runs, but as a safeguard
+                return;
+            }
+
+            subjectRows.forEach((row, index) => {
+                const obtainedInput = row.querySelector('.obtained-marks');
+                const totalInput = row.querySelector('.total-marks');
+                const totalLabel = row.querySelector('.total-label');
+
+                if (!obtainedInput || !totalInput) return;
+
+                // Parse input values
+                const obtained = parseFloat(obtainedInput.value);
+                const total = parseFloat(totalInput.value);
+
+                // Update the total marks label for the subject visually
+                if (totalLabel) {
+                    totalLabel.textContent = `/ ${total || '—'}`;
+                }
+
+                // Check if any value is actually entered
+                if (obtainedInput.value !== "" || totalInput.value !== "100") {
+                    isEmpty = false;
+                }
+
+                // Simple validation checks
+                if (isNaN(obtained) || isNaN(total) || obtained < 0 || total < 1) {
+                    if (obtainedInput.value !== "" || totalInput.value !== "") {
+                        hasError = true;
+                        firstErrorMessage = `Subject ${index + 1} has invalid input. Total Marks must be a number greater than zero.`;
+                    }
+                } else if (obtained > total) {
+                    hasError = true;
+                    firstErrorMessage = `Subject ${index + 1}: Obtained Marks (${obtained}) cannot be greater than Total Marks (${total}).`;
+                }
+
+                if (!hasError) {
+                    totalObtainedMarks += obtained;
+                    totalPossibleMarks += total;
+                }
+            });
+
+            // Handle errors or empty state
+            if (hasError || isEmpty) {
+                if (hasError) {
+                    toggleError(true, firstErrorMessage);
+                } else {
+                    toggleError(false); // Hide error if empty but valid
+                }
+
+                // Reset display values
+                document.getElementById('total-marks').textContent = '— / —';
+                document.getElementById('percentage').textContent = '—';
+                document.getElementById('grade').textContent = '—';
+                document.getElementById('rank').textContent = '—';
+                return;
+            }
+
+            // Hide error if calculation is successful
+            toggleError(false);
+
+            let percentage = 0;
+            if (totalPossibleMarks > 0) {
+                percentage = (totalObtainedMarks / totalPossibleMarks) * 100;
+            }
+
+            // --- Grading logic using switch(true) ---
+            const { grade, rank } = getGradeAndRank(percentage);
+
+            // Update the display elements
+            document.getElementById('total-marks').textContent =
+                `${totalObtainedMarks.toFixed(2)} / ${totalPossibleMarks.toFixed(2)}`;
+
+            document.getElementById('percentage').textContent =
+                `${percentage.toFixed(2)}%`;
+
+            document.getElementById('grade').textContent = grade;
+            document.getElementById('rank').textContent = rank;
+        }
+
+        /**
+         * Wrapper function for input changes: recalculates UI and saves data.
+         */
+        function handleInputAndRecalculate() {
+            // UI updates must happen first to reflect inputs
+            calculateAndDisplayResults();
+            // Save the current state to Firestore
+            saveDataToFirestore();
+        }
+
+        // Expose functions globally for HTML event handlers
+        window.addSubject = addSubject;
+        window.removeSubject = removeSubject;
+        window.handleInputAndRecalculate = handleInputAndRecalculate;
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // 1. Authenticate User
+                const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+                let userCredential;
+                if (initialAuthToken) {
+                    userCredential = await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    userCredential = await signInAnonymously(auth);
+                }
+
+                userId = userCredential.user.uid;
+
+                // 2. Set up Real-time listener for data
+                setupRealtimeListener();
+
+            } catch (error) {
+                console.error("Firebase Initialization or Authentication Failed:", error);
+                loadingIndicator.textContent = "Error loading data. Check console for details.";
+                // Fallback to local initialization if cloud fails
+                loadDataFromFirestore(null);
+            }
+        });
+    </script>
+</body>
+
+</html>
